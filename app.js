@@ -10,28 +10,35 @@ let currentRun = null;
 let selectedCandidate = null;
 let running = false;
 let toastTimer;
+const askedCases = new Set();
+const reviewDecisions = new Map();
 
 const archivePromise=fetch('saved.json').then(response=>{
   if(!response.ok) throw new Error('Saved reports could not be loaded.');
   return response.json();
 });
-const reviewId='sample-c01';
-function reviewStatus() {return localStorage.getItem('look-signal-demo-review')||'pending'}
+const reviewId = id => 'sample-'+id.toLowerCase();
+const reviewCase = id => Object.keys(examples).find(key => reviewId(key)===id);
+function reviewStatus(id) {return reviewDecisions.get(id)||'pending'}
 async function api(path) {
   const archive=await archivePromise;
   if(path==='/api/config') return {snapshots:Object.keys(archive.runs),ready:true};
-  if(path==='/api/runs') return {runs:Object.values(archive.runs).map(({id,status,question,snapshot,tool_calls})=>({id,status,question,snapshot,tool_calls}))};
+  if(path==='/api/runs') return {runs:Object.values(archive.runs).filter(run=>askedCases.has(run.id)).map(({id,status,question,snapshot,tool_calls})=>({id,status,question,snapshot,tool_calls}))};
   if(path.startsWith('/api/runs/')) return archive.runs[path.split('/').at(-1)]||Promise.reject(new Error('Unknown saved report.'));
-  if(path==='/api/memory') return {candidates:[{id:reviewId,status:reviewStatus(),case_id:'C01',question:examples.C01,metric:'return_rate',country:null}]};
-  if(path==='/api/memory/'+reviewId) return {id:reviewId,status:reviewStatus(),case_id:'C01',snapshot_id:'snap01',question:examples.C01,metric:'return_rate',country:null,draft_cause:'category_return_spike',evidence:archive.runs.C01.evidence};
+  if(path==='/api/memory') return {candidates:[...askedCases].map(id=>({id:reviewId(id),status:reviewStatus(id),case_id:id,question:examples[id],metric:archive.runs[id].prediction.metric,country:null}))};
+  if(path.startsWith('/api/memory/')) {
+    const id=reviewCase(path.split('/').at(-1));
+    if(id && askedCases.has(id)) return {id:reviewId(id),status:reviewStatus(id),case_id:id,snapshot_id:'snap'+id.slice(1),question:examples[id],metric:archive.runs[id].prediction.metric,country:null,draft_cause:archive.runs[id].prediction.root_cause_type,evidence:archive.runs[id].evidence};
+  }
   throw new Error('This is a saved-results demo.');
 }
 async function post(path) {
-  if(path.startsWith('/api/memory/'+reviewId+'/')) {
+  const id=reviewCase(path.split('/')[3]);
+  if(id && askedCases.has(id) && path.startsWith('/api/memory/'+reviewId(id)+'/')) {
     const action=path.split('/').at(-1);
     if(!['approve','reject'].includes(action)) throw new Error('Unknown review action.');
-    localStorage.setItem('look-signal-demo-review',action==='approve'?'approved':'rejected');
-    return {status:reviewStatus()};
+    reviewDecisions.set(id,action==='approve'?'approved':'rejected');
+    return {status:reviewStatus(id)};
   }
   throw new Error('This demo does not run new investigations.');
 }
@@ -49,6 +56,7 @@ function showPage(name) {
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function setSelectedCase(id) {
+  if (running) return;
   selectedSnapshot=id;
   byId('snapshot-select').value=id;
   byId('question-input').value=examples[id];
@@ -85,6 +93,7 @@ async function beginInvestigation() {
     if(question.toLowerCase()===examples[selectedSnapshot].toLowerCase()) {
       setThreadState('PREPARING REPORT');
       await sleep(responseDelayMs);
+      askedCases.add(selectedSnapshot);
       currentRun=run;
       byId('budget-count').textContent=run.tool_calls+' / 15';
       setThreadState('REPORT');
@@ -93,6 +102,7 @@ async function beginInvestigation() {
     } else if(question.toLowerCase()===followup.question.toLowerCase()) {
       setThreadState('PREPARING ANSWER');
       await sleep(responseDelayMs);
+      askedCases.add(selectedSnapshot);
       setThreadState('FOLLOW-UP');
       addMessage('system','EVIDENCE ANSWER',followup.answer);
     } else {
@@ -252,7 +262,10 @@ async function loadReview() {
     const caption=document.createElement('small');caption.textContent=item.id.slice(0,6)+' · '+item.status.replaceAll('_',' ');
     button.append(type,title,caption);button.addEventListener('click',()=>api('/api/runs/'+item.id).then(showHandoff).catch(error=>notify(error.message)));menu.append(button);
   }
-  if (!pending.length&&!handoffs.length) menu.textContent='No items need review.';
+  if (!pending.length&&!handoffs.length) {
+    menu.textContent='No items need review.';
+    selectedCandidate=null;byId('memory-detail').hidden=true;byId('handoff-detail').hidden=true;
+  }
   if (pending.length&&!selectedCandidate) await showCandidate(pending[0].id);
   if (!pending.length&&handoffs.length&&!selectedCandidate) showHandoff(await api('/api/runs/'+handoffs[0].id));
 }
@@ -270,7 +283,7 @@ async function submitReview(action) {
   }
   try {
     await post('/api/memory/'+selectedCandidate+'/'+action,body);
-    notify(action==='approve'?'Review saved in this browser only.':'Rejection saved in this browser only.');
+    notify(action==='approve'?'Review saved for this page session.':'Rejection saved for this page session.');
     selectedCandidate=null;await loadReview();
   } catch (error) {notify(error.message)}
 }
