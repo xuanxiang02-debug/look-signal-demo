@@ -69,6 +69,7 @@ function addMessage(kind,label,text) {
 }
 function setThreadState(value) {byId('thread-state').textContent=value}
 function sleep(ms) {return new Promise(resolve=>setTimeout(resolve,ms))}
+const responseDelayMs=7000;
 
 async function beginInvestigation() {
   if (running) return;
@@ -82,12 +83,16 @@ async function beginInvestigation() {
     const run=archive.runs[selectedSnapshot];
     const followup=archive.followups[selectedSnapshot];
     if(question.toLowerCase()===examples[selectedSnapshot].toLowerCase()) {
+      setThreadState('PREPARING REPORT');
+      await sleep(responseDelayMs);
       currentRun=run;
       byId('budget-count').textContent=run.tool_calls+' / 15';
       setThreadState('REPORT');
       addMessage('system','REPORT','Investigator and Verifier findings are ready to explore.');
       renderReport(run);showPage('report');
     } else if(question.toLowerCase()===followup.question.toLowerCase()) {
+      setThreadState('PREPARING ANSWER');
+      await sleep(responseDelayMs);
       setThreadState('FOLLOW-UP');
       addMessage('system','EVIDENCE ANSWER',followup.answer);
     } else {
