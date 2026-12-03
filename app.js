@@ -76,7 +76,7 @@ async function beginInvestigation() {
   if (!question) {notify('Enter a question.');byId('question-input').focus();return}
   running=true;byId('start-button').disabled=true;
   addMessage('user','YOUR QUESTION',question);
-  setThreadState('SAVED DEMO');
+  setThreadState('READY');
   try {
     const archive=await archivePromise;
     const run=archive.runs[selectedSnapshot];
@@ -84,14 +84,14 @@ async function beginInvestigation() {
     if(question.toLowerCase()===examples[selectedSnapshot].toLowerCase()) {
       currentRun=run;
       byId('budget-count').textContent=run.tool_calls+' / 15';
-      setThreadState('SAVED REPORT');
-      addMessage('system','SAVED INVESTIGATION','Opening the recorded Investigator and Verifier result. No new model call was made.');
+      setThreadState('REPORT');
+      addMessage('system','REPORT','Investigator and Verifier findings are ready to explore.');
       renderReport(run);showPage('report');
     } else if(question.toLowerCase()===followup.question.toLowerCase()) {
-      setThreadState('PRESET FOLLOW-UP');
-      addMessage('system','SAVED-EVIDENCE ANSWER',followup.answer);
+      setThreadState('FOLLOW-UP');
+      addMessage('system','EVIDENCE ANSWER',followup.answer);
     } else {
-      addMessage('system','DEMO LIMIT','This shareable version has three saved investigations and one preset follow-up for each. Select a scenario to explore a recorded result.');
+      addMessage('system','AVAILABLE QUESTIONS','This recorded demo includes three case questions and one follow-up per case. Choose a question on the right.');
     }
   } catch (error) {
     setThreadState('UNAVAILABLE');
@@ -129,7 +129,7 @@ function renderReport(run) {
   const fact=facts.find(row=>row.scope==='Overall question population'&&row.metric===metric&&typeof row.baseline==='number')
     ||facts.find(row=>row.metric===metric&&typeof row.baseline==='number');
   const change=fact?.baseline?((fact.current/fact.baseline)-1)*100:null;
-  byId('report-case-kicker').textContent='SAVED TRAINING RUN / '+run.id;
+  byId('report-case-kicker').textContent='TRAINING CASE / '+run.id;
   byId('report-question').textContent=run.question;
   byId('report-state').textContent=run.status==='completed'?'CHECKED':'NEEDS REVIEW';
   byId('report-state').classList.toggle('neutral',prediction.anomaly_exists===false);
@@ -284,7 +284,7 @@ byId('reject-button').addEventListener('click',()=>submitReview('reject'));
 window.addEventListener('hashchange',()=>showPage(location.hash.slice(1)||'overview'));
 setSelectedCase('C01');showPage(labels[location.hash.slice(1)]?location.hash.slice(1):'overview');
 api('/api/config').then(config=>{
-  byId('connection-state').textContent='SAVED RESULTS DEMO';
+  byId('connection-state').textContent='RECORDED DEMO · 3 CASES';
   const select=byId('snapshot-select');select.replaceChildren();
   config.snapshots.forEach(id=>{const option=document.createElement('option');option.value=id;option.textContent=id;select.append(option)});
   document.querySelectorAll('.example-option[data-case]').forEach(button=>button.disabled=!config.snapshots.includes(button.dataset.case));
